@@ -2,8 +2,20 @@
   "name": "@fathom/gallery",
   "version": "0.1.0",
   "type": "module",
-  "exports": { ".": "./src/index.ts" },
-  "scripts": { "build": "tsc --noEmit", "typecheck": "tsc --noEmit", "test": "vitest run" },
-  "dependencies": { "@fathom/spec": "workspace:*" },
-  "devDependencies": { "typescript": "^5.8.3", "vitest": "^3.1.1" }
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "build": "tsc --noEmit",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@fathom/spec": "workspace:*",
+    "@neondatabase/serverless": "^1.2.2"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.3",
+    "vitest": "^3.1.1"
+  }
 }

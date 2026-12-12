@@ -1,11 +1,8 @@
-import { serve } from "@hono/node-server";
 import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
-import { readFile } from "node:fs/promises";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { extname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { encode } from "@fathom/encoder";
-import { FileWorldStore } from "@fathom/gallery";
+import { FileWorldStore, PostgresWorldStore, type WorldStore } from "@fathom/gallery";
 import { parseClaim, type ParseOptions } from "@fathom/parser";
 import { lockComparisonScales } from "@fathom/renderer";
 import { assertDisplayableWorld, validateWorldSpec, type Metaphor, type ReferenceObject, type WorldSpec } from "@fathom/spec";
@@ -13,9 +10,11 @@ import { seedVerifiedWorlds, type SeedReportEntry } from "./seeds";
 import { migrateLegacyWorlds } from "./migrations";
 import { renderSharePage } from "./share";
 
-const dataDirectory = process.env.FATHOM_DATA_DIR || fileURLToPath(new URL("../../../data/worlds", import.meta.url));
-const webDistDirectory = process.env.FATHOM_WEB_DIST || fileURLToPath(new URL("../../web/dist/", import.meta.url));
-const store = new FileWorldStore(dataDirectory);
+const store: WorldStore = process.env.DATABASE_URL
+  ? new PostgresWorldStore(process.env.DATABASE_URL)
+  : process.env.VERCEL
+    ? (() => { throw new Error("DATABASE_URL is required when running Fathom on Vercel."); })()
+    : new FileWorldStore(process.env.FATHOM_DATA_DIR || fileURLToPath(new URL("../../../data/worlds", import.meta.url)));
 let worldInitialization: Promise<void> | undefined;
 const seedReport: SeedReportEntry[] = [];
 const ensureWorlds = () => worldInitialization ??= (async () => {
@@ -25,14 +24,24 @@ const ensureWorlds = () => worldInitialization ??= (async () => {
   if (added) console.log(`Fathom added ${added} source-verified seed worlds.`);
   const compressed = await store.compressSupersededChains();
   if (compressed) console.log(`Fathom compressed ${compressed} superseded world links.`);
-})().catch((error) => { console.warn(`Fathom world initialization failed: ${error instanceof Error ? error.message : String(error)}`); });
+})();
 const app = new Hono();
-app.use("/api/*", cors({ origin: process.env.WEB_ORIGIN || "http://localhost:5173", allowMethods: ["GET", "POST", "OPTIONS"], allowHeaders: ["Content-Type"] }));
-app.get("/api/health", (c) => c.json({ ok: true, service: "fathom-api" }));
+const allowedOrigins = (process.env.WEB_ORIGIN || "http://localhost:5173").split(",").map((origin) => origin.trim()).filter(Boolean);
+app.use("/api/*", cors({ origin: allowedOrigins, allowMethods: ["GET", "POST", "OPTIONS"], allowHeaders: ["Content-Type"] }));
+app.get("/api/health", async (c) => {
+  await store.init?.();
+  return c.json({ ok: true, service: "fathom-api" });
+});
 if (process.env.NODE_ENV !== "production") app.get("/api/dev/seed-report", async (c) => {
   await ensureWorlds();
   const ordered = seedReport;
   return c.json({ seeds: ordered, summary: { published: ordered.filter((entry) => entry.status === "published").length, updated: ordered.filter((entry) => entry.status === "updated").length, unchanged: ordered.filter((entry) => entry.status === "unchanged").length, skipped: ordered.filter((entry) => entry.status === "skipped").length } });
+});
+
+app.use("/api/*", async (c, next) => {
+  const needsSeedData = c.req.method === "GET" && (c.req.path === "/api/worlds" || c.req.path.startsWith("/api/worlds/") || c.req.path === "/api/compare");
+  if (needsSeedData) await ensureWorlds();
+  await next();
 });
 
 app.post("/api/parse", async (c) => {
@@ -63,14 +72,12 @@ app.post("/api/worlds", async (c) => {
 });
 
 app.get("/api/worlds", async (c) => {
-  void ensureWorlds();
   const dimension = c.req.query("dimension") as WorldSpec["quantity"]["dimension"] | undefined;
   const worlds = await store.list(dimension);
   return c.json({ worlds: galleryWorlds(worlds).map((spec) => summary(spec)) });
 });
 
 app.get("/api/worlds/:slug", async (c) => {
-  void ensureWorlds();
   try {
     const resolved = await store.resolveCurrent(c.req.param("slug"));
     if (!resolved) return c.json({ error: "World not found." }, 404);
@@ -81,7 +88,6 @@ app.get("/api/worlds/:slug", async (c) => {
 });
 
 app.get("/api/compare", async (c) => {
-  void ensureWorlds();
   const leftSlug = c.req.query("left") ?? "";
   const rightSlug = c.req.query("right") ?? "";
   if (!leftSlug || !rightSlug) return c.json({ error: "Choose two worlds to compare." }, 400);
@@ -98,7 +104,6 @@ app.get("/api/compare", async (c) => {
 });
 
 app.post("/api/worlds/:slug/remix", async (c) => {
-  void ensureWorlds();
   const parent = await store.get(c.req.param("slug"));
   if (!parent?.published) return c.json({ error: "World not found." }, 404);
   const body = await readJson(c);
@@ -127,7 +132,6 @@ app.post("/api/worlds/:slug/remix", async (c) => {
 });
 
 app.get("/api/worlds/:slug/share", async (c) => {
-  void ensureWorlds();
   const resolved = await store.resolveCurrent(c.req.param("slug"));
   if (resolved?.wasSuperseded) return c.redirect(`/api/worlds/${encodeURIComponent(resolved.id)}/share`, 301);
   if (!resolved) return c.text("World not found.", 404);
@@ -136,18 +140,17 @@ app.get("/api/worlds/:slug/share", async (c) => {
   const requestUrl = new URL(c.req.url);
   const forwardedHost = c.req.header("x-forwarded-host")?.split(",")[0]?.trim();
   const forwardedProto = c.req.header("x-forwarded-proto")?.split(",")[0]?.trim();
-  const publicOrigin = process.env.PUBLIC_ORIGIN || (forwardedHost
+  const apiOrigin = process.env.PUBLIC_ORIGIN || (forwardedHost
     ? `${forwardedProto === "https" ? "https" : requestUrl.protocol.slice(0, -1)}://${forwardedHost}`
     : requestUrl.origin);
   try {
-    return c.html(renderSharePage(stored.spec, publicOrigin), 200, { "cache-control": "public, max-age=3600" });
+    return c.html(renderSharePage(stored.spec, allowedOrigins[0] || requestUrl.origin, apiOrigin), 200, { "cache-control": "public, max-age=3600" });
   } catch {
     return c.text("The share preview could not be generated.", 500);
   }
 });
 
 app.get("/api/worlds/:slug/card.svg", async (c) => {
-  void ensureWorlds();
   const resolved = await store.resolveCurrent(c.req.param("slug"));
   if (resolved?.wasSuperseded) return c.redirect(`/api/worlds/${encodeURIComponent(resolved.id)}/card.svg`, 301);
   if (!resolved) return c.text("Not found", 404);
@@ -157,36 +160,6 @@ app.get("/api/worlds/:slug/card.svg", async (c) => {
   const metaphor = escapeXml(spec.encoding.metaphor.replaceAll("_", " "));
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630"><rect width="1200" height="630" fill="#e8e9e2"/><path d="M0 465 Q260 390 580 462 T1200 420 V630 H0Z" fill="#cbd6ce"/><path d="M0 520 H1200" stroke="#7d8c84" stroke-width="3"/><g fill="#27312d"><text x="76" y="120" font-family="Arial,sans-serif" font-size="26" letter-spacing="6">FATHOM / NUMBERS YOU CAN WALK THROUGH</text><text x="76" y="260" font-family="Arial,sans-serif" font-size="58" font-weight="700">${title}</text><text x="76" y="322" font-family="Arial,sans-serif" font-size="30">${scope} · shown as ${metaphor}</text><text x="76" y="562" font-family="Arial,sans-serif" font-size="24">1.4 m/s walking speed · ${escapeXml(spec.encoding.scale.statement)}</text></g><circle cx="1000" cy="375" r="54" fill="#187f73"/><rect x="1068" y="322" width="24" height="104" rx="12" fill="#3c4640"/></svg>`;
   return c.body(svg, 200, { "content-type": "image/svg+xml; charset=utf-8", "cache-control": "public, max-age=31536000, immutable" });
-});
-
-// The API can serve the production Vite build from the same origin. During local
-// development Vite owns these routes; in production this provides SPA cold loads.
-const serveWebShell = async (c: Context) => {
-  try {
-    const html = await readFile(join(webDistDirectory, "index.html"));
-    return c.body(html, 200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache" });
-  } catch { return c.notFound(); }
-};
-app.get("/", serveWebShell);
-app.get("/gallery", serveWebShell);
-app.get("/compare", serveWebShell);
-app.get("/w/:slug", serveWebShell);
-app.get("/sw.js", async (c) => {
-  try {
-    const script = await readFile(join(webDistDirectory, "sw.js"));
-    return c.body(script, 200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-cache" });
-  } catch { return c.notFound(); }
-});
-app.get("/assets/*", async (c) => {
-  let assetName: string;
-  try { assetName = decodeURIComponent(c.req.path.slice("/assets/".length)); }
-  catch { return c.notFound(); }
-  if (!/^[a-z0-9._-]+$/i.test(assetName)) return c.notFound();
-  try {
-    const asset = await readFile(join(webDistDirectory, "assets", assetName));
-    const contentType = ({ ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".woff": "font/woff", ".woff2": "font/woff2" } as Record<string, string>)[extname(assetName)] ?? "application/octet-stream";
-    return c.body(asset, 200, { "content-type": `${contentType}; charset=utf-8`, "cache-control": "public, max-age=31536000, immutable" });
-  } catch { return c.notFound(); }
 });
 
 function parseOptions(body: Record<string, any>): ParseOptions {
@@ -244,11 +217,6 @@ function canonicalSourceUrl(input: string) {
 }
 function escapeXml(input: string) { return input.replace(/[<>&"']/g, (char) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;", "'": "&apos;" }[char]!)); }
 
-const port = Number(process.env.PORT || 8787);
-const isMain = process.argv[1] !== undefined && pathToFileURL(resolve(process.argv[1])).href === import.meta.url;
-if (isMain) {
-  void ensureWorlds();
-  serve({ fetch: app.fetch, port }, (info) => console.log(`Fathom API listening on http://localhost:${info.port}`));
-}
-
+export async function initializeWorlds() { await ensureWorlds(); }
 export { app };
+export default app;

@@ -14,7 +14,7 @@ pnpm dev
 
 Open `http://localhost:5173`. The API runs at `http://localhost:8787`; Vite proxies `/api` requests to it. You can browse and create worlds without an API key when the local parser understands the claim. `OPENAI_API_KEY` enables structured quantity extraction for other claim formats. It never supplies geometry or bypasses source checks.
 
-The first request to `/api/worlds` attempts to create eleven source-backed seed worlds. Every seed goes through the same fetch, numeral, scope, and assumption verification path as a user claim. A failed or unavailable source is skipped and logged; it is never replaced by a fixture. Seed creation needs public internet access. User worlds are stored as immutable JSON files in `data/worlds/` by default.
+The first request to `/api/worlds` attempts to create eleven source-backed seed worlds. Every seed goes through the same fetch, numeral, scope, and assumption verification path as a user claim. A failed or unavailable source is skipped and logged; it is never replaced by a fixture. Seed creation needs public internet access. User worlds are stored as JSON files in `data/worlds/` locally by default. When `DATABASE_URL` is set, the API uses the durable PostgreSQL store instead.
 
 ## Build and checks
 
@@ -61,6 +61,16 @@ See [docs/ENCODER_RULES.md](docs/ENCODER_RULES.md), [docs/DEMO_SCRIPT.md](docs/D
 
 ## Deployment notes and current limits
 
-For a single-origin Node deployment, run `pnpm build` and then `pnpm --filter @fathom/api start`. The API serves `apps/web/dist` for `/`, `/w/:slug`, `/compare`, and `/gallery`, plus immutable assets and the service worker. Set `PUBLIC_ORIGIN` to that public origin for social-card metadata and `WEB_ORIGIN` if the API needs a CORS origin different from its default. Keep `FATHOM_DATA_DIR` on persistent storage. If the web build is hosted separately, proxy `/api/*` to the API and configure that host's SPA fallback for `/w/*`, `/gallery`, and `/compare`.
+### Vercel
 
-The store is a small JSON-file development adapter, not SQLite or Postgres. Replace it with a transactional database adapter before running a multi-instance production service. The procedural scene uses instancing, 25 m chunks, a 120 m visibility limit, and fog. A three-second local Chrome sample of the crowd world measured 59.9 fps in WebGPU and 60 fps in WebGL; other device-specific targets have not been benchmarked. XR/native builds and a participant evaluation are not included in this web MVP.
+Deploy the web and API as two Vercel projects from this pnpm monorepo:
+
+1. Import the `api` app with root directory `apps/api` and the Hono preset. Its Vercel entry is `src/index.ts`.
+2. Create a Neon PostgreSQL database and add its connection string as `DATABASE_URL` in the API project's Production environment. Add `WEB_ORIGIN` with the deployed web origin; `PUBLIC_ORIGIN` can be set to the API project's origin for share metadata.
+3. Deploy the API and confirm `https://<api-domain>/api/health` returns `{"ok":true,"service":"fathom-api"}`.
+4. Import the `web` app with root directory `apps/web` and the Vite preset. Set `VITE_API_BASE_URL` to the API origin (for example, `https://fathom-api.vercel.app`) in the web project's Production environment, then deploy or redeploy it.
+5. Open the web deployment and test the gallery, world creation, remixing, compare view, and share link.
+
+Local development continues to use the JSON-file adapter. Vercel refuses to start the API without `DATABASE_URL`, so production writes cannot silently fall back to ephemeral function storage.
+
+The procedural scene uses instancing, 25 m chunks, a 120 m visibility limit, and fog. A three-second local Chrome sample of the crowd world measured 59.9 fps in WebGPU and 60 fps in WebGL; other device-specific targets have not been benchmarked. XR/native builds and a participant evaluation are not included in this web MVP.

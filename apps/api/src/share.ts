@@ -1,10 +1,11 @@
 import type { WorldSpec } from "@fathom/spec";
 
-export function renderSharePage(spec: WorldSpec, origin: string): string {
-  const base = new URL(origin).origin;
-  const shareUrl = `${base}/api/worlds/${encodeURIComponent(spec.id)}/share`;
-  const worldUrl = `/w/${encodeURIComponent(spec.id)}`;
-  const imageUrl = `${base}/api/worlds/${encodeURIComponent(spec.id)}/card.svg`;
+export function renderSharePage(spec: WorldSpec, webOrigin: string, apiOrigin = webOrigin): string {
+  const webBase = new URL(webOrigin).origin;
+  const apiBase = new URL(apiOrigin).origin;
+  const shareUrl = `${apiBase}/api/worlds/${encodeURIComponent(spec.id)}/share`;
+  const worldUrl = `${webBase}/w/${encodeURIComponent(spec.id)}`;
+  const imageUrl = `${apiBase}/api/worlds/${encodeURIComponent(spec.id)}/card.svg`;
   const title = `${spec.claim.text} — Fathom`;
   const description = `${spec.quantity.scope}. Walk this sourced quantity at a fixed 1.4 m/s. ${spec.encoding.scale.statement}`;
   const source = spec.sources[0]!;

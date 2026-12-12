@@ -5,13 +5,16 @@ export type ManualQuantity = { value: number; unit: string; dimension: Quantity[
 export type CreateWorldPayload = { input: string; sourceUrl?: string; manual?: ManualQuantity; assumptions?: (Omit<Assumption, "sourceIndex"> & { sourceUrl?: string })[]; metaphor?: Metaphor };
 
 const pendingGets = new Map<string, Promise<unknown>>();
+const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
+
+export function apiUrl(path: string) { return `${apiBaseUrl}${path}`; }
 
 export function request<T>(path: string, body?: unknown): Promise<T> {
   if (body === undefined) {
     const pending = pendingGets.get(path);
     if (pending) return pending as Promise<T>;
   }
-  const promise = fetch(path, { method: body === undefined ? "GET" : "POST", headers: body === undefined ? {} : { "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) })
+  const promise = fetch(apiUrl(path), { method: body === undefined ? "GET" : "POST", headers: body === undefined ? {} : { "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) })
     .then(async (response) => {
       const payload = await response.json().catch(() => ({})) as T & { error?: string; detail?: string };
       if (!response.ok) throw new Error(payload.error || payload.detail || "Request failed (" + response.status + ").");

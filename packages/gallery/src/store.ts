@@ -4,7 +4,19 @@ import { validateWorldSpec, type WorldSpec } from "@fathom/spec";
 
 export type StoredWorld = { spec: WorldSpec; published: boolean };
 export type ResolvedWorld = { world: StoredWorld; id: string; wasSuperseded: boolean };
-export class FileWorldStore {
+export interface WorldStore {
+  init?(): Promise<void>;
+  put(spec: WorldSpec, replace?: boolean): Promise<StoredWorld>;
+  get(slug: string): Promise<StoredWorld | undefined>;
+  resolveCurrent(slug: string): Promise<ResolvedWorld | undefined>;
+  compressSupersededChains(): Promise<number>;
+  redirectAliasesTo(slugs: string[], replacementId: string): Promise<void>;
+  list(dimension?: WorldSpec["quantity"]["dimension"]): Promise<WorldSpec[]>;
+  rawRecords(): Promise<{ slug: string; record: { spec: unknown; published?: boolean } }[]>;
+  supersede(slug: string, replacementId: string): Promise<void>;
+}
+
+export class FileWorldStore implements WorldStore {
   constructor(private readonly directory: string) {}
   async init() { await mkdir(this.directory, { recursive: true }); }
   async put(spec: WorldSpec, replace = false) {

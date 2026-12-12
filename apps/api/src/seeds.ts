@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { encode } from "@fathom/encoder";
-import { FileWorldStore } from "@fathom/gallery";
+import type { WorldStore } from "@fathom/gallery";
 import { parseClaim, type ParseOptions } from "@fathom/parser";
 import { assertDisplayableWorld, validateWorldSpec, type Metaphor, type Source } from "@fathom/spec";
 
@@ -64,7 +64,7 @@ const seedClaims: { key: string; claim: string; sourceUrl: string; metaphor?: Me
 
 export type SeedReportEntry = { claim: string; status: "published" | "updated" | "unchanged" | "skipped"; slug?: string; failedAssumption?: { key: string; sourceUrl: string; evidenceValues: number[] }; optionalFailures?: { key: string; sourceUrl: string; evidenceValues: number[]; reason: string }[]; reason?: string };
 
-export async function seedVerifiedWorlds(store: FileWorldStore, parser: typeof parseClaim = parseClaim, report?: SeedReportEntry[]): Promise<number> {
+export async function seedVerifiedWorlds(store: WorldStore, parser: typeof parseClaim = parseClaim, report?: SeedReportEntry[]): Promise<number> {
   const outcomes = await Promise.allSettled(seedClaims.map(async (seed) => {
     const parsed = await parser(seed.claim, { sourceUrl: seed.sourceUrl, ...(seed.assumptions ? { assumptions: seed.assumptions } : {}) });
     if (!parsed.ok) {
@@ -206,7 +206,7 @@ function describeSeedContentChanges(previous: CanonicalSeedContent, next: Canoni
     .map((field) => `${field} ${before.has(field) ? after.has(field) ? "changed" : "removed" : "added"}`);
 }
 
-async function allocateSeedId(store: FileWorldStore, contentHash: string) {
+async function allocateSeedId(store: WorldStore, contentHash: string) {
   const stem = `w-${contentHash.slice(0, 24)}`;
   let candidate = stem;
   let suffix = 2;

@@ -1,10 +1,10 @@
 import { encode } from "@fathom/encoder";
-import { FileWorldStore } from "@fathom/gallery";
+import type { WorldStore } from "@fathom/gallery";
 import { inferQuantityKind } from "@fathom/parser";
 import { validateWorldSpec, type Metaphor } from "@fathom/spec";
 
 /** Rebuild stale layouts, counters, and duplicate scope variants through the current encoder. */
-export async function migrateLegacyWorlds(store: FileWorldStore) {
+export async function migrateLegacyWorlds(store: WorldStore) {
   let migrated = 0;
   for (const { slug, record } of await store.rawRecords()) {
     if (record.published === false || !record.spec || typeof record.spec !== "object") continue;

@@ -3,7 +3,7 @@ import { ArrowDownRight, ArrowLeft, ArrowRight, ArrowUpRight, AudioLines, Check,
 import type { Assumption, Metaphor, Quantity, ReferenceObject, WorldSpec } from "@fathom/spec";
 import type { WalkProgress } from "./Canvas";
 import { AVATAR_LOOKS, type AvatarLook } from "@fathom/renderer/avatar";
-import { fetchWorld, getWorldSlug, request, type CreateWorldPayload, type ManualQuantity, type ParsePayload } from "./api";
+import { apiUrl, fetchWorld, getWorldSlug, request, type CreateWorldPayload, type ManualQuantity, type ParsePayload } from "./api";
 import { walkAudio } from "./walkAudio";
 import { formatCubeApproximation, formatEstimateComparison, formatMassDisplay, formatMaterialDays, formatMeasure } from "./formatters";
 import { formatRateAmount, getPersonalShare, getRateExperience, missingPersonalShareAssumptions, missingRateAssumptions, type RateExperience } from "./experiences";
@@ -66,7 +66,7 @@ export function App() {
     if (!shareSlug) return;
     document.title = "A number you can walk through — Fathom";
     const meta = document.querySelector('meta[property="og:image"]') ?? document.createElement("meta");
-    meta.setAttribute("property", "og:image"); meta.setAttribute("content", `${window.location.origin}/api/worlds/${shareSlug}/card.svg`); document.head.appendChild(meta);
+    meta.setAttribute("property", "og:image"); meta.setAttribute("content", apiUrl(`/api/worlds/${shareSlug}/card.svg`)); document.head.appendChild(meta);
     const url = document.querySelector('meta[property="og:url"]') ?? document.createElement("meta");
     url.setAttribute("property", "og:url"); url.setAttribute("content", window.location.href); document.head.appendChild(url);
   }, [shareSlug]);
@@ -305,7 +305,7 @@ function WalkPage({ slug, navigate, onLegacyRedirect }: { slug: string; navigate
     return () => { document.removeEventListener("keydown", onKeyDown); previouslyFocused?.focus?.(); };
   }, [compareInput]);
   const specList = useMemo(() => spec ? [spec] : [], [spec]);
-  const copyLink = async () => { if (!spec) return; await navigator.clipboard?.writeText(`${window.location.origin}/api/worlds/${encodeURIComponent(spec.id)}/share`); setNotice("Share link copied."); window.setTimeout(() => setNotice(""), 2200); };
+  const copyLink = async () => { if (!spec) return; await navigator.clipboard?.writeText(apiUrl(`/api/worlds/${encodeURIComponent(spec.id)}/share`)); setNotice("Share link copied."); window.setTimeout(() => setNotice(""), 2200); };
   const remix = async (metaphor: Metaphor) => {
     if (!spec) return;
     try { const result = await request<{ slug: string }>(`/api/worlds/${spec.id}/remix`, { overrides: { metaphor } }); navigate(`/w/${result.slug}`); }
