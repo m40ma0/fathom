@@ -63,6 +63,20 @@ const seedClaims: { key: string; claim: string; sourceUrl: string; metaphor?: Me
 ];
 
 export type SeedReportEntry = { claim: string; status: "published" | "updated" | "unchanged" | "skipped"; slug?: string; failedAssumption?: { key: string; sourceUrl: string; evidenceValues: number[] }; optionalFailures?: { key: string; sourceUrl: string; evidenceValues: number[]; reason: string }[]; reason?: string };
+type EncodableQuantity = {
+  value: number;
+  unit: string;
+  siValue: number;
+  siUnit: string;
+  dimension: "count" | "mass" | "volume" | "area" | "length" | "duration" | "money" | "rate" | "proportion" | "energy";
+  subject: string;
+  scope: string;
+  quantityKind?: "flow" | "stock";
+  numerator?: number;
+  denominator?: number;
+};
+type CanonicalQuantity = Pick<EncodableQuantity, "value" | "unit" | "siValue" | "siUnit">;
+type CanonicalAssumption = { key: string; value: number };
 
 export async function seedVerifiedWorlds(store: WorldStore, parser: typeof parseClaim = parseClaim, report?: SeedReportEntry[]): Promise<number> {
   const outcomes = await Promise.allSettled(seedClaims.map(async (seed) => {
@@ -71,18 +85,20 @@ export async function seedVerifiedWorlds(store: WorldStore, parser: typeof parse
       if (report) report.push({ claim: seed.claim, status: "skipped", ...(parsed.failedAssumption ? { failedAssumption: { key: parsed.failedAssumption.key, sourceUrl: parsed.failedAssumption.sourceUrl, evidenceValues: parsed.failedAssumption.evidenceValues } } : {}), reason: parsed.detail });
       throw new Error(parsed.detail);
     }
-    const quantity = { ...parsed.quantity, scope: removeUnclaimedScopeYears(parsed.quantity.scope, seed.claim) };
+    const completeQuantity = requireEncodableQuantity(parsed.quantity);
+    const quantity: EncodableQuantity = { ...completeQuantity, scope: removeUnclaimedScopeYears(completeQuantity.scope, seed.claim) };
     const sources = seed.primarySource
       ? [{ ...seed.primarySource, retrieved: new Date().toISOString().slice(0, 10) }, ...parsed.sources]
       : parsed.sources;
     const assumptions = seed.primarySource
       ? parsed.assumptions.map((assumption) => ({ ...assumption, sourceIndex: assumption.sourceIndex + 1 }))
       : parsed.assumptions;
+    const canonicalAssumptions = requireCanonicalAssumptions(assumptions);
     const spec = encode(quantity, sources, assumptions, { claimText: seed.claim, ...(seed.metaphor ? { metaphor: seed.metaphor } : {}) });
     const checked = validateWorldSpec(spec);
     if ("errors" in checked) throw new Error(checked.errors.join("; "));
     assertDisplayableWorld(checked.data);
-    const contentHash = hashSeedContent(seed.claim, quantity, sources, assumptions);
+    const contentHash = hashSeedContent(seed.claim, quantity, sources, canonicalAssumptions);
     const matches = (await store.rawRecords()).flatMap(({ slug, record }) => {
       const oldSpec = record.spec as { claim?: { text?: string }; integrity?: { supersededBy?: string; seedKey?: string } } | undefined;
       return oldSpec?.integrity?.seedKey === seed.key || oldSpec?.claim?.text === seed.claim
@@ -93,7 +109,9 @@ export async function seedVerifiedWorlds(store: WorldStore, parser: typeof parse
       .sort((left, right) => String((right.record.spec as any).createdAt).localeCompare(String((left.record.spec as any).createdAt)))[0];
     if (current) {
       const currentSpec = current.record.spec as typeof checked.data;
-      const previousHash = hashSeedContent(currentSpec.claim.text, currentSpec.quantity, currentSpec.sources, currentSpec.assumptions);
+      const currentQuantity = requireEncodableQuantity(currentSpec.quantity);
+      const currentAssumptions = requireCanonicalAssumptions(currentSpec.assumptions);
+      const previousHash = hashSeedContent(currentSpec.claim.text, currentQuantity, currentSpec.sources, currentAssumptions);
       if (previousHash === contentHash) {
         if (!currentSpec.integrity.seedContentHash || currentSpec.integrity.seedKey !== seed.key) {
           await store.put({ ...currentSpec, integrity: { ...currentSpec.integrity, seedContentHash: contentHash, seedKey: seed.key } }, true);
@@ -103,8 +121,8 @@ export async function seedVerifiedWorlds(store: WorldStore, parser: typeof parse
       }
 
       const changes = describeSeedContentChanges(
-        canonicalSeedContent(currentSpec.claim.text, currentSpec.quantity, currentSpec.sources, currentSpec.assumptions),
-        canonicalSeedContent(seed.claim, quantity, sources, assumptions)
+        canonicalSeedContent(currentSpec.claim.text, currentQuantity, currentSpec.sources, currentAssumptions),
+        canonicalSeedContent(seed.claim, quantity, sources, canonicalAssumptions)
       );
       const replacementId = await allocateSeedId(store, contentHash);
       const replacement = { ...checked.data, id: replacementId, integrity: { ...checked.data.integrity, seedContentHash: contentHash, seedKey: seed.key } };
@@ -143,18 +161,32 @@ export async function seedVerifiedWorlds(store: WorldStore, parser: typeof parse
   return added;
 }
 
+function requireEncodableQuantity(quantity: Partial<EncodableQuantity>): EncodableQuantity {
+  if (typeof quantity.value !== "number" || typeof quantity.unit !== "string" || typeof quantity.siValue !== "number" || typeof quantity.siUnit !== "string" || typeof quantity.dimension !== "string" || typeof quantity.subject !== "string" || typeof quantity.scope !== "string") {
+    throw new Error("The verified seed quantity is incomplete.");
+  }
+  return quantity as EncodableQuantity;
+}
+
+function requireCanonicalAssumptions(assumptions: { key?: string; value?: number }[]): CanonicalAssumption[] {
+  return assumptions.map((assumption) => {
+    if (typeof assumption.key !== "string" || typeof assumption.value !== "number") throw new Error("A verified seed assumption is incomplete.");
+    return { key: assumption.key, value: assumption.value };
+  });
+}
+
 type CanonicalSeedContent = {
   claim: string;
-  quantity: { value: number; unit: string; siValue: number; siUnit: string };
+  quantity: CanonicalQuantity;
   sources: { url: string; quote: string }[];
-  assumptions: { key: string; value: number }[];
+  assumptions: CanonicalAssumption[];
 };
 
 function canonicalSeedContent(
   claim: string,
-  quantity: { value: number; unit: string; siValue: number; siUnit: string },
+  quantity: CanonicalQuantity,
   sources: Source[],
-  assumptions: { key: string; value: number }[]
+  assumptions: CanonicalAssumption[]
 ): CanonicalSeedContent {
   return {
     claim: normalizeWhitespace(claim),
@@ -175,9 +207,9 @@ function canonicalSeedContent(
 
 function hashSeedContent(
   claim: string,
-  quantity: { value: number; unit: string; siValue: number; siUnit: string },
+  quantity: CanonicalQuantity,
   sources: Source[],
-  assumptions: { key: string; value: number }[]
+  assumptions: CanonicalAssumption[]
 ) {
   const canonical = canonicalSeedContent(claim, quantity, sources, assumptions);
   return createHash("sha256").update(JSON.stringify(canonical)).digest("hex");
