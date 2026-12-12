@@ -1,0 +1,9 @@
+{
+  "name": "@fathom/encoder",
+  "version": "0.1.0",
+  "type": "module",
+  "exports": { ".": "./src/index.ts", "./units": "./src/units.ts" },
+  "scripts": { "build": "tsc --noEmit", "typecheck": "tsc --noEmit", "test": "vitest run", "generate:rules": "node --experimental-strip-types scripts/generate-rules.mjs" },
+  "dependencies": { "@fathom/spec": "workspace:*" },
+  "devDependencies": { "typescript": "^5.8.3", "vitest": "^3.1.1" }
+}

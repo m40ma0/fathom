@@ -1,0 +1,19 @@
+{
+  "name": "fathom",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "pnpm@11.14.0",
+  "scripts": {
+    "dev": "concurrently -k -n api,web -c blue,green \"pnpm --filter @fathom/api dev\" \"pnpm --filter @fathom/web dev\"",
+    "build": "pnpm -r build",
+    "test": "pnpm -r test",
+    "test:browser": "python3 scripts/browser_regression.py",
+    "check:assets": "node scripts/check-assets.mjs",
+    "typecheck": "pnpm -r typecheck"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "typescript": "^5.8.3",
+    "vitest": "^3.1.1"
+  }
+}

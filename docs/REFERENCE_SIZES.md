@@ -1,0 +1,16 @@
+# Reference sizes
+
+Reference objects are deterministic layout aids. The human figure is always placed in the lane; other anchors may be shown beside it. These objects do not supply claim statistics. Scene-only silhouette thicknesses and box shapes are schematic.
+
+| Reference | Scene dimensions (width × length/depth × height) | Basis and limit |
+|---|---:|---|
+| Human | 0.5 × 0.3 × 1.75 m | Height is rounded to 1.75 m, close to the 175.1 cm mean reported for U.S. adult men in the CDC/NCHS 2021–2023 data. It is a scale mannequin, not a universal or global human average. Width/depth are schematic silhouette dimensions. [NCHS table](https://www.ncbi.nlm.nih.gov/books/NBK620758/) |
+| Door | 0.9 × 0.1 × 2.1 m | Width and height follow a 900 × 2,100 mm Singapore BCA structural door opening. The 0.1 m scene depth is schematic; the renderer uses a simple solid proxy, not a door construction detail. [BCA code of practice](https://www1.bca.gov.sg/docs/default-source/docs-corp-news-and-publications/publications/for-industry/buildability-series/copbddec00.pdf) |
+| Bus | 2.55 × 12.5 × 4.3 m | Dimensions of the Alexander Dennis Enviro500 double-decker described in the Singapore 2023 product sheet. Bus models differ; this anchor represents that model only. [Manufacturer specification](https://www.alexander-dennis.com/site-content/uploads/2023/06/Enviro500-Singapore-2023-07.pdf) |
+| HDB flat | 9 × 10 × 2.8 m | The 90 m² footprint represents a rectangle with the floor area of an example 4-room BTO flat. HDB publishes varying 4-room floor areas, so this is not an actual flat outline. Height and rectangular shape are schematic. [HDB Feb 2025 flat-area table](https://www.hdb.gov.sg/-/media/doc/SCEG/10022025-Annex/Annex-A.ashx) |
+| Basketball court | 15 × 28 × 0 m | FIBA court dimensions, measured inside the boundary lines. [FIBA Official Basketball Rules 2024](https://assets.fiba.basketball/image/upload/documents-corporate-fiba-official-rules-2024-v10a.pdf) |
+| Football pitch | 68 × 105 × 0 m | FIFA-recommended field-of-play dimensions. Football pitches can vary; this is the representative size used for area comparisons. [FIFA Stadium Guidelines](https://publications.fifa.com/fr/football-stadiums-guidelines/technical-guideline/stadium-guidelines/pitch-dimensions-and-surrounding-areas/) |
+| Shipping container | 2.44 × 12.19 × 2.59 m | Rounded external dimensions of a nominal 40 ft standard general-purpose container (2,438 × 12,192 × 2,591 mm). Manufacturers and types vary. [Hapag-Lloyd specification](https://static-cf.hapag-lloyd.com/content/dam/website/downloads/local_info/HPL-CONTAINER_SPECIFICATION.pdf) |
+| Olympic pool | 25 × 50 × 0 m | 50 × 25 m competition-pool footprint from World Aquatics' pool diagram. Depth is omitted; actual pool depth depends on venue and competition requirements. [World Aquatics Competition Regulations](https://resources.fina.org/fina/document/2024/11/09/7ba85cb8-6ad3-4266-bd5d-bbda7dc20889/Competition-Regulations-version-9th-November-2024-_Publication.pdf) |
+
+Dimensions are listed as `{w, d, h}` in `packages/spec/src/constants.ts`; the renderer maps `d` to the long horizontal scene axis. A change to a cited standard/model should update both the constant and this table.

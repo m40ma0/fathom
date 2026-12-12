@@ -1,0 +1,9 @@
+{
+  "name": "@fathom/renderer",
+  "version": "0.1.0",
+  "type": "module",
+  "exports": { ".": "./src/index.ts", "./avatar": "./src/avatarLooks.ts", "./scene": "./src/buildScene.ts", "./locomotion": "./src/locomotion.ts", "./compare": "./src/compare.ts" },
+  "scripts": { "build": "tsc --noEmit", "typecheck": "tsc --noEmit", "test": "vitest run" },
+  "dependencies": { "@fathom/kits": "workspace:*", "@fathom/spec": "workspace:*", "three": "^0.176.0" },
+  "devDependencies": { "@types/three": "^0.176.0", "typescript": "^5.8.3", "vitest": "^3.1.1" }
+}
