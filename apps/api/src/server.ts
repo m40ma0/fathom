@@ -55,7 +55,7 @@ app.post("/api/worlds", async (c) => {
   const body = await readJson(c);
   if (!body || typeof body.input !== "string") return c.json({ error: "A claim is required." }, 400);
   const parsed = await parseClaim(body.input, parseOptions(body));
-  if (!parsed.ok) return c.json({ error: parsed.detail, parse: parsed }, 422);
+  if (parsed.ok === false) return c.json({ error: parsed.detail, parse: parsed }, 422);
   let spec: WorldSpec;
   try {
     spec = encode(parsed.quantity, parsed.sources, parsed.assumptions, { claimText: body.input.replace(/https?:\/\/[^\s]+/g, "").trim(), ...(validMetaphor(body.metaphor) ? { metaphor: body.metaphor } : {}) });
@@ -63,7 +63,7 @@ app.post("/api/worlds", async (c) => {
     return c.json({ error: error instanceof Error ? error.message : "This quantity could not be encoded." }, 422);
   }
   const checked = validateWorldSpec(spec);
-  if (!checked.success) return c.json({ error: "The generated world did not pass validation.", details: checked.errors }, 500);
+  if (checked.success === false) return c.json({ error: "The generated world did not pass validation.", details: checked.errors }, 500);
   assertDisplayableWorld(checked.data);
   const existing = await store.get(checked.data.id);
   if (existing?.spec.integrity.supersededBy) return c.json({ error: "This world was superseded by a newer verified record." }, 409);
@@ -124,7 +124,7 @@ app.post("/api/worlds/:slug/remix", async (c) => {
       spec.encoding.referenceObjects = [...new Set<ReferenceObject>(["human", ...body.overrides.referenceObjects])];
     }
     const checked = validateWorldSpec(spec);
-    if (!checked.success) return c.json({ error: "The remix did not pass validation.", details: checked.errors }, 422);
+    if (checked.success === false) return c.json({ error: "The remix did not pass validation.", details: checked.errors }, 422);
     assertDisplayableWorld(checked.data);
     const stored = await store.put(checked.data);
     return c.json({ slug: stored.spec.id, spec: stored.spec, parentSlug: sourceSpec.id, url: `/w/${stored.spec.id}` }, 201);
