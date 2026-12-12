@@ -1,5 +1,5 @@
 import { serve } from "@hono/node-server";
-import app, { initializeWorlds } from "./server";
+import app, { initializeWorlds } from "./app";
 
 const port = Number(process.env.PORT || 8787);
 void initializeWorlds();
