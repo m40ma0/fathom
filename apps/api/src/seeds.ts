@@ -67,7 +67,7 @@ export type SeedReportEntry = { claim: string; status: "published" | "updated" |
 export async function seedVerifiedWorlds(store: WorldStore, parser: typeof parseClaim = parseClaim, report?: SeedReportEntry[]): Promise<number> {
   const outcomes = await Promise.allSettled(seedClaims.map(async (seed) => {
     const parsed = await parser(seed.claim, { sourceUrl: seed.sourceUrl, ...(seed.assumptions ? { assumptions: seed.assumptions } : {}) });
-    if (!parsed.ok) {
+    if ("detail" in parsed) {
       if (report) report.push({ claim: seed.claim, status: "skipped", ...(parsed.failedAssumption ? { failedAssumption: { key: parsed.failedAssumption.key, sourceUrl: parsed.failedAssumption.sourceUrl, evidenceValues: parsed.failedAssumption.evidenceValues } } : {}), reason: parsed.detail });
       throw new Error(parsed.detail);
     }
@@ -80,7 +80,7 @@ export async function seedVerifiedWorlds(store: WorldStore, parser: typeof parse
       : parsed.assumptions;
     const spec = encode(quantity, sources, assumptions, { claimText: seed.claim, ...(seed.metaphor ? { metaphor: seed.metaphor } : {}) });
     const checked = validateWorldSpec(spec);
-    if (!checked.success) throw new Error(checked.errors.join("; "));
+    if ("errors" in checked) throw new Error(checked.errors.join("; "));
     assertDisplayableWorld(checked.data);
     const contentHash = hashSeedContent(seed.claim, quantity, sources, assumptions);
     const matches = (await store.rawRecords()).flatMap(({ slug, record }) => {

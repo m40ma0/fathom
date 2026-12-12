@@ -142,7 +142,7 @@ export class PostgresWorldStore implements WorldStore {
 
   private toStored(row: Row): StoredWorld {
     const validated = validateWorldSpec(row.spec);
-    if (!validated.success) throw new Error(`Stored world ${row.slug} failed validation: ${validated.errors.join("; ")}`);
+    if ("errors" in validated) throw new Error(`Stored world ${row.slug} failed validation: ${validated.errors.join("; ")}`);
     return { spec: validated.data, published: row.published };
   }
 }

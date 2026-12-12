@@ -41,7 +41,7 @@ export async function migrateLegacyWorlds(store: WorldStore) {
     }
     if (staleStockTimeline && migrationEmbodiment) delete migrationEmbodiment.timeSlices;
     const validated = validateWorldSpec(migrationInput);
-    if (!validated.success) {
+    if ("errors" in validated) {
       console.warn(`Fathom could not migrate ${slug}: ${validated.errors.join("; ")}`);
       continue;
     }

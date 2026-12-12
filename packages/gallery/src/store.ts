@@ -49,7 +49,7 @@ export class FileWorldStore implements WorldStore {
     try {
       const data = JSON.parse(await readFile(this.path(slug), "utf8")) as { spec: unknown; published?: boolean };
       const validated = validateWorldSpec(data.spec);
-      if (!validated.success) throw new Error(`Stored world ${slug} failed validation: ${validated.errors.join("; ")}`);
+      if ("errors" in validated) throw new Error(`Stored world ${slug} failed validation: ${validated.errors.join("; ")}`);
       return { spec: validated.data, published: data.published !== false };
     } catch (error) {
       if (error instanceof Error && "code" in error && error.code === "ENOENT") return undefined;
